@@ -1,4 +1,5 @@
 import { initialState, stateSchema, type State } from "./model";
+import { addExamples } from "./experience-examples";
 export const STORAGE_KEY = "doroboty.prototype.v1";
 export const MAX_IMPORT_BYTES = 2_000_000;
 export interface StoragePort {
@@ -31,8 +32,16 @@ export function readState(storage: StoragePort | null) {
   let raw: string | null = null;
   try {
     raw = storage.getItem(STORAGE_KEY);
+    const saved = raw ? parseState(raw) : initialState();
+    const expanded = raw ? addExamples(saved) : saved;
+    // Keep a valid older save usable even when the extra samples would exceed a limit.
+    const state =
+      expanded !== saved &&
+      new TextEncoder().encode(serializeState(expanded)).length <= MAX_IMPORT_BYTES
+        ? (stateSchema.safeParse(expanded).data ?? saved)
+        : saved;
     return {
-      state: raw ? parseState(raw) : initialState(),
+      state,
       issue: "",
       blocked: false,
       original: null,

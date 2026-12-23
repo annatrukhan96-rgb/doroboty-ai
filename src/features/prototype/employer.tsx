@@ -1,5 +1,5 @@
 import { useState, type FormEvent } from "react";
-import { Link, useNavigate, useParams } from "react-router";
+import { Link, useNavigate, useParams, useLocation } from "react-router";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
@@ -14,7 +14,9 @@ import {
 } from "@/features/jobs/presentation";
 import { currentPerson, jobSchema } from "./model";
 import { usePrototype } from "./store";
+import { BackLink } from "@/components/back-link";
 import { Field } from "./workspace";
+import { JobCandidatesLink } from "./job-candidates-link";
 import { Empty, NotFound, PageTitle } from "./shell";
 
 export function EmployerJobs() {
@@ -45,7 +47,7 @@ export function EmployerJobs() {
                     {job.title}
                   </Link>
                   <p className="mt-3 text-muted-foreground">
-                    {state.applications.filter((x) => x.jobId === job.id).length} aplikacji ·{" "}
+                    <JobCandidatesLink job={job} className="underline underline-offset-4" /> ·{" "}
                     {job.publicationStatus === "published" ? "Opublikowana" : "Szkic"}
                   </p>
                 </div>
@@ -70,7 +72,9 @@ export function EmployerJobEditor() {
   const { state, run } = usePrototype();
   const person = currentPerson(state)!;
   const navigate = useNavigate();
+  const location = useLocation();
   const existing = state.jobs.find((x) => x.id === id && x.companyId === person.companyId);
+  const preview = existing && location.state?.fromPreview ? `/oferty/${existing.slug}` : undefined;
   const [title, setTitle] = useState(existing?.title ?? "");
   const [summary, setSummary] = useState(existing?.summary ?? "");
   const [description, setDescription] = useState(existing?.description ?? "");
@@ -133,10 +137,15 @@ export function EmployerJobEditor() {
       );
       return;
     }
-    if (run({ type: "publish", job: parsed.data })) navigate("/app/oferty");
+    if (run({ type: "publish", job: parsed.data })) navigate(preview ?? "/app/oferty");
   }
   return (
     <>
+      {existing && (
+        <BackLink to={preview ?? "/app/oferty"}>
+          {preview ? "Wróć do podglądu" : "Wróć do moich ofert"}
+        </BackLink>
+      )}
       <PageTitle>{existing ? "Edytuj ofertę" : "Nowa oferta"}</PageTitle>
       <form className="prototype-form" onSubmit={publish}>
         <Field label="Nazwa stanowiska">
@@ -265,9 +274,16 @@ export function EmployerJobEditor() {
             {error}
           </p>
         )}
-        <Button type="submit" disabled={!approved}>
-          Opublikuj ofertę
-        </Button>
+        <div className="flex flex-wrap gap-3">
+          {existing && (
+            <Link className={buttonVariants({ variant: "outline" })} to={preview ?? "/app/oferty"}>
+              Anuluj
+            </Link>
+          )}
+          <Button type="submit" disabled={!approved}>
+            {existing ? "Zapisz zmiany" : "Opublikuj ofertę"}
+          </Button>
+        </div>
       </form>
     </>
   );

@@ -200,10 +200,10 @@ export function InvitationModals() {
     message,
     valid: !!valid,
   };
-  const view = open ? currentView : closingView;
+  const view = closingView ?? (open ? currentView : null);
   function close(feedback?: string, invited = false) {
     // Base UI keeps the popup mounted while its exit animation runs.
-    setClosingView(currentView);
+    setClosingView((previous) => previous ?? currentView);
     if (record) closingId.current = record.id;
     else if (templateOpen) closingId.current = undefined;
     const next = {
@@ -283,9 +283,10 @@ export function InvitationModals() {
               <DialogClose render={<Button variant="outline" size="sm" />}>Anuluj</DialogClose>
               <Button
                 size="sm"
-                disabled={!open || !view.valid}
+                disabled={!!closingView || !open || !view.valid}
                 onClick={() => {
                   if (
+                    !closingView &&
                     open &&
                     record &&
                     message &&

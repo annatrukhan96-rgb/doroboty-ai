@@ -16,6 +16,24 @@ for (const action of ["Anuluj", "Wyślij zaproszenie"]) {
     await page.addStyleTag({
       content: '[data-slot="dialog-content"][data-closed] { animation-duration: 2s !important; }',
     });
+    await page.evaluate(() => {
+      const observed = window as typeof window & {
+        invitationExitSamples: string[];
+        invitationExitObserver: MutationObserver;
+      };
+      observed.invitationExitSamples = [
+        document.querySelector('[data-slot="dialog-content"]')?.textContent ?? "",
+      ];
+      observed.invitationExitObserver = new MutationObserver(() => {
+        const content = document.querySelector('[data-slot="dialog-content"]');
+        if (content) observed.invitationExitSamples.push(content.textContent ?? "");
+      });
+      observed.invitationExitObserver.observe(document.body, {
+        subtree: true,
+        childList: true,
+        characterData: true,
+      });
+    });
     await page.getByRole("button", { name: action, exact: true }).click();
     await expect(popup).toHaveAttribute("data-closed", "");
     await expect(description).toHaveText("Iga Zielińska · AI Product Manager");
@@ -23,6 +41,18 @@ for (const action of ["Anuluj", "Wyślij zaproszenie"]) {
     await expect(popup).not.toContainText("undefined");
     await expect(popup).not.toContainText("Ten etap zgłoszenia");
     await expect(popup).toHaveCount(0);
+    const intermediateContent = await page.evaluate(() => {
+      const observed = window as typeof window & {
+        invitationExitSamples: string[];
+        invitationExitObserver: MutationObserver;
+      };
+      observed.invitationExitObserver.disconnect();
+      return observed.invitationExitSamples;
+    });
+    expect(intermediateContent.length).toBeGreaterThan(0);
+    expect(
+      intermediateContent.filter((text) => /undefined|Ten etap zgłoszenia/.test(text)),
+    ).toEqual([]);
     await expect(card.getByRole("heading")).toBeFocused();
     await expect(card.locator(".screen-stage")).toHaveText(
       action === "Anuluj" ? "Do oceny" : "Zaproszenie na rozmowę",

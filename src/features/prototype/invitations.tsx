@@ -24,6 +24,14 @@ import {
   personalizeInvitation,
 } from "./invitation-content";
 
+type InvitationDialogView = {
+  template: boolean;
+  description: string;
+  active: boolean;
+  message: ReturnType<typeof personalizeInvitation> | null;
+  valid: boolean;
+};
+
 function TemplateForm({ onSaved }: { onSaved: () => void }) {
   const { state, run } = usePrototype(),
     person = currentPerson(state)!;
@@ -160,6 +168,7 @@ export function InvitationModals() {
     location = useLocation(),
     navigate = useNavigate();
   const [editing, setEditing] = useState(false);
+  const [closingView, setClosingView] = useState<InvitationDialogView | null>(null);
   const closingId = useRef<string | undefined>(undefined);
   const person = currentPerson(state)!;
   const company = state.companies.find((c) => c.id === person.companyId)!;
@@ -179,7 +188,22 @@ export function InvitationModals() {
       )
     : null;
   const valid = message && invitationMessageSchema.safeParse(message).success;
+  const currentView: InvitationDialogView = {
+    template: templateOpen || editing,
+    description:
+      templateOpen || editing
+        ? "Wspólny dla ofert Twojej firmy."
+        : record
+          ? `${record.candidateName} · ${record.jobTitle}`
+          : "",
+    active: !!active,
+    message,
+    valid: !!valid,
+  };
+  const view = open ? currentView : closingView;
   function close(feedback?: string, invited = false) {
+    // Base UI keeps the popup mounted while its exit animation runs.
+    setClosingView(currentView);
     if (record) closingId.current = record.id;
     else if (templateOpen) closingId.current = undefined;
     const next = {
@@ -201,13 +225,15 @@ export function InvitationModals() {
     <Dialog
       open={open}
       onOpenChangeComplete={(visible) => {
-        if (!visible)
+        if (!visible) {
+          setClosingView(null);
           requestAnimationFrame(() => {
             const target =
               document.getElementById("name-" + closingId.current) ??
               document.getElementById("screen-results-heading");
             target?.focus({ preventScroll: true });
           });
+        }
       }}
       onOpenChange={(value) => {
         if (!value) close();
@@ -220,24 +246,18 @@ export function InvitationModals() {
           document.getElementById("screen-results-heading")
         }
       >
-        <DialogTitle>
-          {templateOpen || editing ? "Szablon zaproszenia" : "Zaproś na rozmowę"}
-        </DialogTitle>
-        <DialogDescription>
-          {templateOpen || editing
-            ? "Wspólny dla ofert Twojej firmy."
-            : record?.candidateName + " · " + record?.jobTitle}
-        </DialogDescription>
-        {templateOpen || editing ? (
+        <DialogTitle>{view?.template ? "Szablon zaproszenia" : "Zaproś na rozmowę"}</DialogTitle>
+        <DialogDescription>{view?.description}</DialogDescription>
+        {view?.template ? (
           <TemplateForm
             onSaved={() => {
               if (templateOpen) close("Szablon zaproszenia został zapisany.");
               else setEditing(false);
             }}
           />
-        ) : active && message ? (
+        ) : view?.active && view.message ? (
           <>
-            <p className="invitation-subject">{message.subject}</p>
+            <p className="invitation-subject">{view.message.subject}</p>
             <details className="invitation-preview">
               <summary>Podgląd wiadomości</summary>
               <p
@@ -246,7 +266,7 @@ export function InvitationModals() {
                 role="region"
                 aria-label="Treść zaproszenia"
               >
-                {message.body}
+                {view.message.body}
               </p>
             </details>
             <Button
@@ -258,14 +278,17 @@ export function InvitationModals() {
               Edytuj szablon
             </Button>
             <p className="screen-help">Wysyłka e-mail w prototypie jest symulowana.</p>
-            {!valid && <p role="alert">Wiadomość jest za długa. Skróć szablon.</p>}
+            {!view.valid && <p role="alert">Wiadomość jest za długa. Skróć szablon.</p>}
             <div className="screen-actions">
               <DialogClose render={<Button variant="outline" size="sm" />}>Anuluj</DialogClose>
               <Button
                 size="sm"
-                disabled={!valid}
+                disabled={!open || !view.valid}
                 onClick={() => {
                   if (
+                    open &&
+                    record &&
+                    message &&
                     run({
                       type: "invite",
                       applicationId: record.id,

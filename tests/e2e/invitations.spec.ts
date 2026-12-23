@@ -1,4 +1,56 @@
 import { test, expect } from "@playwright/test";
+
+for (const action of ["Anuluj", "Wyślij zaproszenie"]) {
+  test(`invitation closing keeps its recipient and preview after ${action}`, async ({ page }) => {
+    await page.goto("/#/auth/sign-in?audience=employer");
+    await page.getByRole("button", { name: "Wejdź jako Karolina Wiśniewska" }).click();
+    await page.goto("/#/app/kandydaci?search=Iga");
+    const card = page.getByRole("article", { name: "Iga Zielińska" });
+    await card.getByRole("link", { name: "Zaproś na rozmowę" }).click();
+    await page.getByText("Podgląd wiadomości", { exact: true }).click();
+    const popup = page.locator('[data-slot="dialog-content"]');
+    const description = popup.locator('[data-slot="dialog-description"]');
+    await expect(description).toHaveText("Iga Zielińska · AI Product Manager");
+    const preview = await popup.locator(".invitation-body").innerText();
+    // Slow the real exit animation so CI can inspect the still-mounted popup.
+    await page.addStyleTag({
+      content: '[data-slot="dialog-content"][data-closed] { animation-duration: 2s !important; }',
+    });
+    await page.getByRole("button", { name: action, exact: true }).click();
+    await expect(popup).toHaveAttribute("data-closed", "");
+    await expect(description).toHaveText("Iga Zielińska · AI Product Manager");
+    await expect(popup.locator(".invitation-body")).toHaveText(preview);
+    await expect(popup).not.toContainText("undefined");
+    await expect(popup).not.toContainText("Ten etap zgłoszenia");
+    await expect(popup).toHaveCount(0);
+    await expect(card.getByRole("heading")).toBeFocused();
+    await expect(card.locator(".screen-stage")).toHaveText(
+      action === "Anuluj" ? "Do oceny" : "Zaproszenie na rozmowę",
+    );
+  });
+}
+
+test("template closing keeps the editor until the animation finishes", async ({ page }) => {
+  await page.goto("/#/auth/sign-in?audience=employer");
+  await page.getByRole("button", { name: "Wejdź jako Karolina Wiśniewska" }).click();
+  await page.goto("/#/app/kandydaci");
+  await page.getByRole("link", { name: "Szablon zaproszenia" }).click();
+  await page.getByLabel("Temat zaproszenia").fill("Niezapisany temat — {imie}");
+  await page.addStyleTag({
+    content: '[data-slot="dialog-content"][data-closed] { animation-duration: 2s !important; }',
+  });
+  await page.keyboard.press("Escape");
+  const popup = page.locator('[data-slot="dialog-content"]');
+  await expect(popup).toHaveAttribute("data-closed", "");
+  await expect(popup.locator('[data-slot="dialog-title"]')).toHaveText("Szablon zaproszenia");
+  await expect(popup.getByLabel("Temat zaproszenia")).toHaveValue("Niezapisany temat — {imie}");
+  await expect(popup).not.toContainText("undefined");
+  await expect(popup).toHaveCount(0);
+  await expect(page.getByRole("heading", { name: "Zgłoszenia", exact: true })).toBeFocused();
+  await page.getByRole("link", { name: "Szablon zaproszenia" }).click();
+  await expect(page.getByLabel("Temat zaproszenia")).not.toHaveValue("Niezapisany temat — {imie}");
+});
+
 test("template and invitation modals return to the list and update status on two offers", async ({
   page,
 }) => {

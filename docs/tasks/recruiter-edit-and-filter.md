@@ -1,0 +1,13 @@
+# Recruiter offer editing and candidate review
+
+Allow a company owner to edit an offer from its preview. Keep the own-offers return above the offer, outside its action card. Remove candidate totals from employer navigation, results and status choices. Add score-band filtering and explicit sorting by submission date, Match Score and decision status. Persist controls in route history and preserve them when returning from a record. Retain the selected offer when clearing candidate filters.
+
+Use Poster People C01/C02/C03/C13/C21 with existing controls and host composition. Read unchanged source kit and host acceptance rules. Validate the scenario on AI Product Manager and AI Operations Specialist, including editing, cancellation, filtered source review, decisions, refresh and boundaries. Use synthetic data already supplied for all offers, retaining company ownership.
+
+## Scenario and review evidence
+
+On each of AI Product Manager and AI Operations Specialist, select Karolina, open the published preview, cancel editing once, reopen editing, save the summary with explicit approval and return to the same preview. Open Candidates, select the 80–100 score band, compare ascending and descending scores, open a record and return. Mark a pending application as held, find it under Hold, reload and clear candidate filters while preserving the chosen offer. Return to the preview and then the own-offers list. This exact sequence passed in tests/e2e/offer-navigation.spec.ts.
+
+The initial repository run detected a legacy test's ambiguous Candidates link once totals were removed. The test now selects the workspace navigation explicitly. Final PLAYWRIGHT_CHANNEL=chrome CI=1 ./scripts/verify passed with 33 unit and 45 browser tests. The standalone visual pass checked offer, filters and edit form at 1280/390/320 px, plus expanded mobile filters. Axe found no WCAG A/AA violations in that filter state. Evidence is under artifacts/recruiter-review. These checks do not replace recruiter usability sessions.
+
+Applied Nielsen heuristics include matching actions to their object, visible filter state, familiar persistent labels, explicit ordering, preserving context on return, clear cancellation, and recovery without changing the selected recruitment. Source consulted https://www.nngroup.com/articles/ten-usability-heuristics/. Score bands are host UI choices spanning the shared Match Score boundaries. Status and score filtering apply to applications within the selected job. No candidate totals appear in those links, status options or results heading. The supplied synthetic examples and saved decisions remain intact.

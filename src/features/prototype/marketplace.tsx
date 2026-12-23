@@ -1,6 +1,6 @@
 import { Link, useLocation, useParams, useSearchParams } from "react-router";
 import { useEffect, useRef, useState, type FormEvent } from "react";
-import { ArrowUpRight, Users, MapPin, BriefcaseBusiness, Bookmark } from "lucide-react";
+import { ArrowUpRight, Users, MapPin, BriefcaseBusiness, Bookmark, Pencil } from "lucide-react";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { Search, ArrowRight, Monitor, X } from "lucide-react";
 import { BackLink } from "@/components/back-link";
@@ -25,6 +25,7 @@ import type { JobWithCompany } from "@/features/jobs/types";
 import { usePrototype } from "./store";
 import { currentPerson, publishedJobs } from "./model";
 import { NotFound } from "./shell";
+import { JobCandidatesLink } from "./job-candidates-link";
 import { cn } from "@/lib/utils";
 
 function LocalMap({ jobs }: { jobs: JobWithCompany[] }) {
@@ -343,20 +344,29 @@ export function JobPage() {
   }, [location.hash, location.key, slug]);
   const { state, run } = usePrototype();
   const person = currentPerson(state);
-  const job = publishedJobs(state).find((x) => x.slug === slug);
+  const jobs = publishedJobs(state);
+  const job = jobs.find((x) => x.slug === slug);
   if (!job) return <NotFound />;
   const saved = state.saved.some((x) => x.candidateId === person?.id && x.jobId === job.id);
   const submitted = state.applications.find(
     (x) => x.candidateId === person?.id && x.jobId === job.id,
   );
-  const related = publishedJobs(state)
-    .filter((x) => x.id !== job.id)
-    .sort((a, b) => Number(b.category === job.category) - Number(a.category === job.category))
-    .slice(0, 3);
+  const ownOffer = person?.role === "employer" && person.companyId === job.companyId;
+  const jobSeeker = !person || person.role === "candidate";
+  const related = jobSeeker
+    ? jobs
+        .filter((x) => x.id !== job.id)
+        .sort((a, b) => Number(b.category === job.category) - Number(a.category === job.category))
+        .slice(0, 3)
+    : [];
   return (
     <article className="pp-offer-page pp-container pp-offer-main">
       <nav className="pp-offer-breadcrumb" aria-label="Powrót do ofert">
-        <BackLink to="/oferty">Wróć do ofert</BackLink>
+        {ownOffer ? (
+          <BackLink to="/app/oferty">Wróć do moich ofert</BackLink>
+        ) : (
+          <BackLink to="/oferty">Wróć do ofert</BackLink>
+        )}
         <span>{job.company.name}</span>
       </nav>
       <div className="pp-offer-grid">
@@ -417,7 +427,21 @@ export function JobPage() {
               ))}
             </dl>
             <div className="pp-offer-actions">
-              {person?.role === "candidate" ? (
+              {ownOffer ? (
+                <>
+                  <JobCandidatesLink job={job} className={buttonVariants()}>
+                    <ArrowRight aria-hidden="true" />
+                  </JobCandidatesLink>
+                  <Link
+                    to={`/app/oferty/${job.id}`}
+                    state={{ fromPreview: true }}
+                    className={buttonVariants({ variant: "outline" })}
+                  >
+                    <Pencil aria-hidden="true" />
+                    Edytuj ofertę
+                  </Link>
+                </>
+              ) : person?.role === "candidate" ? (
                 <>
                   <Link
                     className={buttonVariants()}
@@ -446,7 +470,7 @@ export function JobPage() {
               ) : (
                 <p>Aplikacje są dostępne z profilu kandydata.</p>
               )}
-              <p>Prototyp: aplikacja zostaje w tym przeglądarkowym scenariuszu.</p>
+              {jobSeeker && <p>Prototyp: aplikacja zostaje w tym przeglądarkowym scenariuszu.</p>}
             </div>
           </div>
         </aside>

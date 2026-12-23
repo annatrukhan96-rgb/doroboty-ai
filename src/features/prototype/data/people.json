@@ -46,6 +46,18 @@
     "exampleSummary": ""
   },
   {
+    "id": "employer-plain-sight",
+    "role": "employer",
+    "companyId": "10000000-0000-4000-8000-000000000003",
+    "name": "Julia Bukowska",
+    "headline": "Rekruterka · Plain Sight",
+    "bio": "",
+    "location": "Wrocław",
+    "cv": "",
+    "exampleScore": 0,
+    "exampleSummary": ""
+  },
+  {
     "id": "operator",
     "role": "operator",
     "name": "Prowadzący",

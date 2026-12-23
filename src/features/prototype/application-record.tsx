@@ -1,4 +1,5 @@
-import type { ReactNode, Ref } from "react";
+import { useLocation } from "react-router";
+import { useEffect, useRef, type ReactNode, type Ref } from "react";
 import { BackLink } from "@/components/back-link";
 import { ProcessTimeline } from "@/components/process-timeline";
 import { RecordSheet } from "@/components/record-sheet";
@@ -33,15 +34,38 @@ export function ApplicationRecord({
   children?: ReactNode;
   footer?: ReactNode;
 }) {
+  const { state } = useLocation();
   const candidate = audience === "candidate";
   const title = candidate ? application.jobTitle : application.candidateName;
   const context = candidate ? application.candidateName : application.jobTitle;
   const submitted = history[0];
+  const excerpt = candidate ? undefined : state?.cvExcerpt;
+  const highlight = useRef<HTMLElement>(null);
+  // Focus the passage on arrival only. Returning to the CV tab keeps keyboard focus on the tab.
+  useEffect(() => {
+    if (!excerpt) return;
+    const frame = requestAnimationFrame(() => {
+      highlight.current?.focus({ preventScroll: true });
+      highlight.current?.scrollIntoView({ block: "center", behavior: "instant" });
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [excerpt]);
   return (
     <article className="recruiting-record">
       <header className="recruiting-header">
         <nav aria-label="Ścieżka nawigacji" className="record-breadcrumb">
-          <BackLink to={candidate ? "/app/aplikacje" : "/app/kandydaci"}>
+          <BackLink
+            to={
+              candidate
+                ? "/app/aplikacje"
+                : { pathname: "/app/kandydaci", search: state?.screeningSearch }
+            }
+            state={
+              candidate
+                ? undefined
+                : { screenQuery: state?.screenQuery, screenReturn: state?.screenReturn }
+            }
+          >
             {candidate ? "Moje aplikacje" : "Kandydaci"}
           </BackLink>
           <span aria-hidden="true">/</span>
@@ -67,6 +91,7 @@ export function ApplicationRecord({
       <div className="recruiting-layout">
         <RecordSheet
           label={candidate ? "Twoja wysłana aplikacja" : "Materiały kandydata"}
+          initialSection={excerpt ? "cv" : undefined}
           sections={[
             {
               value: "answer",
@@ -88,6 +113,8 @@ export function ApplicationRecord({
                     candidateId={application.candidateId}
                     fallbackText={application.cv}
                     layout="row"
+                    excerpt={excerpt}
+                    excerptRef={highlight}
                     preview
                   />
                 </>

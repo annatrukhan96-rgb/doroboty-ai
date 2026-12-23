@@ -1,13 +1,16 @@
+import { useLocation } from "react-router";
 import { useLayoutEffect, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
+import { InviteLink } from "./invitations";
 import { ApplicationRecord } from "./application-record";
 import { nextStages, stageLabels, type Application } from "./model";
 import { usePrototype } from "./store";
 
 export function RecruitingApplication({ application }: { application: Application }) {
   const { state, run } = usePrototype();
-  const [note, setNote] = useState("");
+  const location = useLocation();
+  const [note, setNote] = useState<string>(location.state?.recruitingNote ?? "");
   const [announcement, setAnnouncement] = useState("");
   const statusRef = useRef<HTMLSpanElement>(null);
   const pendingFocus = useRef(false);
@@ -34,21 +37,30 @@ export function RecruitingApplication({ application }: { application: Applicatio
             <>
               <p className="record-caption">Notatka zapisze się w historii po zmianie etapu.</p>
               <div className="record-actions">
-                {availableStages.map((stage) => (
-                  <Button
-                    key={stage}
-                    variant={stage === "rejected" ? "outline" : "default"}
-                    onClick={() => {
-                      if (run({ type: "stage", applicationId: application.id, stage, note })) {
-                        setNote("");
-                        setAnnouncement(`Zapisano etap: ${stageLabels[stage]}.`);
-                        pendingFocus.current = true;
-                      }
-                    }}
-                  >
-                    {stageLabels[stage]}
-                  </Button>
-                ))}
+                {availableStages.map((stage) =>
+                  stage === "interview_invited" ? (
+                    <InviteLink
+                      key={stage}
+                      record={application}
+                      label={stageLabels[stage]}
+                      note={note}
+                    />
+                  ) : (
+                    <Button
+                      key={stage}
+                      variant={stage === "rejected" ? "outline" : "default"}
+                      onClick={() => {
+                        if (run({ type: "stage", applicationId: application.id, stage, note })) {
+                          setNote("");
+                          setAnnouncement(`Zapisano etap: ${stageLabels[stage]}.`);
+                          pendingFocus.current = true;
+                        }
+                      }}
+                    >
+                      {stageLabels[stage]}
+                    </Button>
+                  ),
+                )}
               </div>
             </>
           ) : (
@@ -58,6 +70,11 @@ export function RecruitingApplication({ application }: { application: Applicatio
           )
         }
       >
+        {application.screening?.choice === "clarify" && (
+          <p className="mb-4 whitespace-pre-wrap [overflow-wrap:anywhere]">
+            <strong>Do wyjaśnienia</strong> · {application.screening.question}
+          </p>
+        )}
         {availableStages.length > 0 ? (
           <>
             <h3>

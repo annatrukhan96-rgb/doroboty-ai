@@ -1,3 +1,4 @@
+import { useState } from "react";
 import { HashRouter, Routes, Route, Navigate } from "react-router";
 import { PrototypeProvider } from "./store";
 import { Shell, NotFound } from "./shell";
@@ -17,10 +18,29 @@ import {
 import { EmployerJobs, EmployerJobEditor, CompanyEditor } from "./employer";
 import { SettingsPage, PrivacyPage } from "./settings";
 import { CasePage } from "./case";
+import { InvitationPage, InvitationTemplatePage } from "./invitations";
+import { ScreeningList, type ScreeningPosition } from "./screening";
 function AppRoutes() {
+  const [position, remember] = useState<ScreeningPosition>();
   return (
     <Routes>
       <Route element={<Shell />}>
+        <Route
+          path="app/szablon-zaproszenia"
+          element={
+            <RequireRole role="employer">
+              <InvitationTemplatePage />
+            </RequireRole>
+          }
+        />
+        <Route
+          path="app/kandydaci/:id/zaproszenie"
+          element={
+            <RequireRole role="employer">
+              <InvitationPage />
+            </RequireRole>
+          }
+        />
         <Route index element={<HomePage />} />
         <Route path="oferty" element={<JobsPage />} />
         <Route path="oferty/:slug" element={<JobPage />} />
@@ -121,7 +141,7 @@ function AppRoutes() {
           path="app/kandydaci"
           element={
             <RequireRole role="employer">
-              <ApplicationsPage employer />
+              <ScreeningList previous={position} remember={remember} />
             </RequireRole>
           }
         />

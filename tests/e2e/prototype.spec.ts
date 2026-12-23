@@ -28,7 +28,16 @@ for (const [name, filename] of [
   }) => {
     const external: string[] = [];
     page.on("request", (request) => {
-      if (!request.url().startsWith("http://127.0.0.1:3106")) external.push(request.url());
+      const url = new URL(request.url());
+      // Installed Chrome loads its built-in PDF viewer from browser-internal URLs.
+      if (
+        process.env.PLAYWRIGHT_CHANNEL === "chrome" &&
+        ((url.protocol === "chrome:" && url.hostname === "resources") ||
+          (url.protocol === "chrome-extension:" &&
+            url.hostname === "mhjfbmdgcfjbbpaeojofohoefgiehjai"))
+      )
+        return;
+      if (url.origin !== test.info().project.use.baseURL) external.push(request.url());
     });
     await choose(page, name);
     await page.goto("/#/app/profil");
@@ -89,7 +98,7 @@ test("published job → saved offer/draft → submitted application → employer
   const errors: string[] = [];
   page.on("request", (r) => {
     if (
-      !r.url().startsWith("http://127.0.0.1:3106") &&
+      !r.url().startsWith(test.info().project.use.baseURL!) &&
       !r.url().startsWith("data:") &&
       !r.url().startsWith("blob:")
     )
@@ -139,13 +148,19 @@ test("published job → saved offer/draft → submitted application → employer
   const candidateUrl = page.url();
   await expect(page.getByText("Match Score: 84%", { exact: true })).toBeVisible();
   await choose(page, "Karolina Wiśniewska");
-  await page.getByRole("link", { name: "Kandydaci", exact: true }).click();
+  await page
+    .getByRole("navigation", { name: "Panel użytkownika" })
+    .getByRole("link", { name: "Kandydaci", exact: true })
+    .click();
   await page.getByRole("link", { name: "Anna Kowalska", exact: true }).click();
   await page
     .getByLabel("Notatka rekrutacyjna (widoczna pracodawcy)")
     .fill("Notatka pracodawcy — tylko panel firmy.");
   await page.getByRole("button", { name: "W przeglądzie", exact: true }).click();
-  for (const label of ["Zaproszenie na rozmowę", "Pierwsza rozmowa odbyta", "Kolejny etap"])
+  await page.getByRole("link", { name: "Zaproszenie na rozmowę", exact: true }).click();
+  await page.getByRole("button", { name: "Wyślij zaproszenie" }).click();
+  await page.getByRole("link", { name: "Anna Kowalska", exact: true }).click();
+  for (const label of ["Pierwsza rozmowa odbyta", "Kolejny etap"])
     await page.getByRole("button", { name: label, exact: true }).click();
   await page.reload();
   await expect(page.getByRole("button", { name: "Zatrudnienie", exact: true })).toBeVisible();

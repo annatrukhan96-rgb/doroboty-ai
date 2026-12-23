@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { exampleApplications, exampleCandidates } from "./experience-examples";
 import marketplace from "./data/marketplace.json" with { type: "json" };
 import people from "./data/people.json" with { type: "json" };
 import type { JobWithCompany } from "@/features/jobs/types";
@@ -11,12 +12,31 @@ const id = z
 const shortText = z.string().trim().min(1).max(200);
 const text = z.string().trim().max(12000);
 export const MIN_APPLICATION_ANSWER_LENGTH = 20;
+export const invitationMessageSchema = z.object({ subject: text.min(1), body: text.min(1) });
+export const invitationTemplateSchema = z
+  .object({
+    subject: shortText,
+    body: text.min(1),
+  })
+  .superRefine((value, ctx) => {
+    const allowed = ["{imie}", "{stanowisko}", "{firma}", "{rekruter}"];
+    for (const field of ["subject", "body"] as const) {
+      if ((value[field].match(/\{[^{}]*\}/g) ?? []).some((token) => !allowed.includes(token)))
+        ctx.addIssue({
+          code: "custom",
+          path: [field],
+          message: "Użyj pól {imie}, {stanowisko}, {firma} lub {rekruter}.",
+        });
+    }
+  });
+
 const companySchema = z.object({
   id,
   slug: id,
   name: shortText,
   summary: text,
   description: text,
+  invitationTemplate: invitationTemplateSchema.optional(),
   websiteUrl: z.string().max(500),
   location: shortText,
   sizeLabel: shortText,
@@ -105,6 +125,22 @@ export const nextStages: Record<Stage, Stage[]> = {
   hired: [],
 };
 const applicationSchema = z.object({
+  invitation: z
+    .object({
+      subject: text.min(1),
+      body: text.min(1),
+      recipientName: shortText,
+      at: z.iso.datetime(),
+      delivery: z.literal("simulated"),
+    })
+    .optional(),
+  portfolio: text.optional(),
+  screening: z
+    .discriminatedUnion("choice", [
+      z.object({ choice: z.literal("hold") }),
+      z.object({ choice: z.literal("clarify"), question: text.min(1) }),
+    ])
+    .optional(),
   id,
   candidateId: id,
   jobId: id,
@@ -198,6 +234,14 @@ export type State = z.infer<typeof stateSchema>;
 export type Person = State["people"][number];
 export type Application = State["applications"][number];
 export type Action =
+  | { type: "invitation_template"; template: z.infer<typeof invitationTemplateSchema> }
+  | {
+      type: "invite";
+      applicationId: string;
+      message: z.infer<typeof invitationTemplateSchema>;
+      note: string;
+    }
+  | { type: "screen"; applicationId: string; decision: Application["screening"] | "invite" }
   | { type: "select_person"; id: string | null }
   | { type: "profile"; value: z.infer<typeof profileSchema> }
   | { type: "toggle_saved"; jobId: string }
@@ -216,35 +260,15 @@ export type Action =
   | { type: "company"; name: string; description: string };
 
 export function initialState(): State {
-  const state = stateSchema.parse({
+  return stateSchema.parse({
     version: 1,
     activePersonId: null,
     ...marketplace,
-    people,
-    applications: [],
+    people: [...people, ...exampleCandidates],
+    applications: exampleApplications,
     saved: [],
     drafts: [],
   });
-  const bob = state.people.find((x) => x.id === "candidate-marek")!;
-  const job = state.jobs[0];
-  state.applications.push({
-    id: "application-example",
-    candidateId: bob.id,
-    jobId: job.id,
-    companyId: job.companyId,
-    jobTitle: job.title,
-    candidateName: bob.name,
-    cv: bob.cv,
-    answer:
-      "Pracowałem nad automatyzacją obsługi zgłoszeń. Poprowadziłem badania z użytkownikami i wdrożenie, które skróciło czas odpowiedzi o 25%. Chętnie opowiem o decyzjach i ograniczeniach tego projektu.",
-    sourceNotes: "",
-    generatedAnswer: "",
-    score: bob.exampleScore,
-    summary: bob.exampleSummary,
-    stage: "submitted",
-    events: [{ stage: "submitted", at: "2026-11-02T09:00:00.000Z", note: "" }],
-  });
-  return stateSchema.parse(state);
 }
 export function publishedJobs(state: State): JobWithCompany[] {
   return state.jobs
@@ -317,6 +341,50 @@ export function transition(
       }),
     );
     s.drafts = s.drafts.filter((x) => !(x.candidateId === p.id && x.jobId === job.id));
+  } else if (action.type === "invitation_template") {
+    const owner = employer();
+    s.companies.find((c) => c.id === owner.companyId)!.invitationTemplate =
+      invitationTemplateSchema.parse(action.template);
+  } else if (action.type === "invite") {
+    const message = invitationMessageSchema.parse(action.message);
+    const invited = transition(
+      s,
+      { type: "screen", applicationId: action.applicationId, decision: "invite" },
+      now,
+    );
+    const record = invited.applications.find((a) => a.id === action.applicationId)!;
+    record.invitation = {
+      ...message,
+      recipientName: record.candidateName,
+      at: now,
+      delivery: "simulated",
+    };
+    const event = record.events.at(-1)!;
+    event.note = text.parse([event.note, action.note].filter(Boolean).join("\n"));
+    return stateSchema.parse(invited);
+  } else if (action.type === "screen") {
+    const owner = employer();
+    const record = s.applications.find(
+      (a) => a.id === action.applicationId && a.companyId === owner.companyId,
+    );
+    if (!record || !["submitted", "reviewed"].includes(record.stage))
+      return fail("Nie można zmienić oceny tego zgłoszenia.");
+    if (action.decision === "invite") {
+      const reviewed =
+        record.stage === "submitted"
+          ? transition(
+              s,
+              { type: "stage", applicationId: record.id, stage: "reviewed", note: "" },
+              now,
+            )
+          : s;
+      return transition(
+        reviewed,
+        { type: "stage", applicationId: record.id, stage: "interview_invited", note: "" },
+        now,
+      );
+    }
+    record.screening = action.decision;
   } else if (action.type === "stage" || action.type === "withdraw") {
     const application = s.applications.find((x) => x.id === action.applicationId);
     if (!application) return fail("Nie znaleziono aplikacji.");
@@ -333,8 +401,15 @@ export function transition(
       if (application.companyId !== p.companyId || !nextStages[application.stage].includes(stage))
         fail("Ta zmiana etapu nie jest dostępna.");
     }
+    const savedQuestion =
+      application.screening?.choice === "clarify" && stage !== "reviewed"
+        ? application.screening.question
+        : "";
+    if (stage !== "reviewed") delete application.screening;
     application.stage = stage;
-    application.events.push({ stage, at: now, note: action.type === "stage" ? action.note : "" });
+    const note =
+      action.type === "stage" ? [savedQuestion, action.note].filter(Boolean).join("\n") : "";
+    application.events.push({ stage, at: now, note });
   } else if (action.type === "publish") {
     const p = employer();
     const job = jobSchema.parse(action.job);
